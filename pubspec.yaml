@@ -20,12 +20,12 @@ dependencies:
     path: packages/material_wavy_progress_indicator
   expressive_refresh_indicator:
     path: packages/expressive_refresh_indicator
-  google_fonts: ^8.0.0
   motor: ^1.1.0
   device_packages:
     git:
       url: https://github.com/tusharonly/device-packages.git
       path: device_packages
+      ref: 564a31df5d4207f7009112c52343eb96cff6ac74
   archive: ^4.0.3
   path_provider: ^2.1.5
   http: ^1.2.2
@@ -42,6 +42,24 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+  # Google Sans Flex, bundled so the app never fetches fonts at runtime.
+  # Licensed under the SIL Open Font License 1.1 (assets/fonts/OFL.txt).
+  fonts:
+    - family: GoogleSansFlex
+      fonts:
+        - asset: assets/fonts/GoogleSansFlex-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/GoogleSansFlex-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/GoogleSansFlex-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/GoogleSansFlex-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/GoogleSansFlex-ExtraBold.ttf
+          weight: 800
+        - asset: assets/fonts/GoogleSansFlex-Black.ttf
+          weight: 900
 
   # assets:
   #   - images/a_dot_burr.jpeg

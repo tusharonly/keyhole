@@ -1,0 +1,29 @@
+<p>Keyhole scans the apps on your phone for backend data that is sitting open to the public. It checks Firebase and Supabase in a tap.</p>
+
+<p>Many apps talk to Firebase or Supabase using keys that are built into the APK. Those keys are meant to be public. What keeps the data safe is the security rules on the server. When those rules are missing, or the quickstart "test mode" rules were never replaced, anyone who pulls the keys out of the app can read the data straight from the backend. Keyhole checks every app you have installed for this, so you don't have to do it one by one.</p>
+
+<p><b>What it checks</b></p>
+<ul>
+<li>Firebase Remote Config values anyone can fetch</li>
+<li>Cloud Firestore collections readable without signing in</li>
+<li>Realtime Database open reads</li>
+<li>Cloud Storage buckets you can list files from</li>
+<li>Supabase tables readable because Row Level Security is off</li>
+<li>Supabase service_role or secret keys shipped inside an app</li>
+</ul>
+
+<p><b>Read only by design</b></p>
+<p>Every check only reads. It fetches a single record, a short list of names, or the top level keys, which is enough to show the door is open. It never writes anything and never downloads a whole dataset.</p>
+
+<p><b>Features</b></p>
+<ul>
+<li>View exposed data as a list, a table or raw JSON</li>
+<li>Every finding links to the vendor's docs on how to fix it</li>
+<li>Results are saved between launches, and only changed apps are scanned again</li>
+<li>A check that could not reach the network is retried later instead of being reported as safe</li>
+</ul>
+
+<p><b>Please use it responsibly</b></p>
+<p>Keyhole is for checking your own apps, doing security research, and telling developers when something of theirs is wide open. If you find an exposed app that isn't yours, tell the people who built it. Accessing services you have no permission to use may be illegal where you live.</p>
+
+<p>Why the permissions: Keyhole lists your installed apps and reads their APK files to find backend keys, and it uses the internet to send the read-only checks to those backends.</p>

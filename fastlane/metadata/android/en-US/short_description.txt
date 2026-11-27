@@ -1,0 +1,1 @@
+Scan your installed apps for Firebase and Supabase data left open to the public

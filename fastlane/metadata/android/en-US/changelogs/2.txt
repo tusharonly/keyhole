@@ -1,0 +1,7 @@
+Keyhole 2.0 is a full rework of the app.
+- Scans every installed app for Firebase and Supabase backends
+- Checks Remote Config, Firestore, Realtime Database, Cloud Storage and Supabase tables
+- Flags Supabase service_role and secret keys shipped inside apps
+- View exposed data as a list, table or JSON, with links to the fix
+- Saves results between launches and rescans only changed apps
+- New Material 3 Expressive design

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 const PageTransitionsTheme _transitions = PageTransitionsTheme(
   builders: <TargetPlatform, PageTransitionsBuilder>{
@@ -145,10 +144,10 @@ abstract final class AppTheme {
     });
   }
 
-  /// Google Sans Flex — the variable family Material 3 Expressive is built
+  /// Google Sans Flex (bundled in assets/fonts, OFL) — the variable family Material 3 Expressive is built
   /// around — with heavier, tighter display styles for the big numbers.
   static TextTheme _textTheme(TextTheme base) {
-    final TextTheme t = GoogleFonts.googleSansFlexTextTheme(base);
+    final TextTheme t = base.apply(fontFamily: 'GoogleSansFlex');
     TextStyle? heavy(TextStyle? s, FontWeight w, [double spacing = -0.5]) =>
         s?.copyWith(fontWeight: w, letterSpacing: spacing, height: 1.05);
     return t.copyWith(
