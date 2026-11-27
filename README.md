@@ -13,8 +13,10 @@
 
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png">
-    <img src="docs/images/home-light.png" width="300" alt="The Keyhole home screen, listing installed apps with a scan verdict on each">
+    <img src="docs/images/home-light.png" width="300" alt="The Keyhole home screen listing installed apps with a scan verdict on each; app names and icons are blurred">
   </picture>
+
+  <sub>Real scan. App names, icons and identifiers are blurred, since publicly flagging someone's unfixed app would be the opposite of the point.</sub>
 </div>
 
 ## The idea
@@ -74,8 +76,8 @@ Every check only reads. It grabs a single record, a short list of names, or the 
     </td>
     <td width="45%" align="center" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-dark.png">
-        <img src="docs/images/settings-light.png" width="260" alt="The Keyhole settings screen with theme and accent colour options">
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/detail-dark.png">
+        <img src="docs/images/detail-light.png" width="260" alt="A Keyhole app detail page with the per-service breakdown; the app name and icon are blurred">
       </picture>
     </td>
   </tr>
