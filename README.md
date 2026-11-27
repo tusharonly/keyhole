@@ -9,6 +9,12 @@
   [![License](https://img.shields.io/badge/license-GPLv3-2E5BFF?style=flat-square)](LICENSE)
   [![Downloads](https://img.shields.io/github/downloads/tusharonly/keyhole/total?style=flat-square&label=downloads&color=2E5BFF)](https://github.com/tusharonly/keyhole/releases)
 
+  <p>
+    <a href="https://github.com/tusharonly/keyhole/releases/latest">
+      <img alt="Get it on GitHub" height="64" src="public/get-it-on-github.png">
+    </a>
+  </p>
+
   <p><a href="#what-it-checks">What it checks</a> · <a href="#install"><b>Install</b></a> · <a href="#how-it-works">How it works</a> · <a href="#reading-the-results">Results</a> · <a href="#please-use-it-responsibly">Responsible use</a> · <a href="#contributing">Contributing</a></p>
 
   <picture>
