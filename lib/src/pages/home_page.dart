@@ -1,393 +1,395 @@
 import 'package:device_packages/device_packages.dart';
+import 'package:expressive_refresh_indicator/expressive_refresh_indicator.dart';
 import 'package:flutter/material.dart';
+import 'package:material_shapes/material_shapes.dart';
+import 'package:material_wavy_progress_indicator/material_wavy_progress_indicator.dart';
 import 'package:provider/provider.dart';
-import 'package:rcspy/src/pages/settings_page.dart';
-import 'package:rcspy/src/providers/analysis_provider.dart';
-import 'package:rcspy/src/widgets/app_tile.dart';
+import 'package:keyhole/src/pages/settings_page.dart';
+import 'package:keyhole/src/providers/analysis_provider.dart';
+import 'package:keyhole/src/theme/app_theme.dart';
+import 'package:keyhole/src/widgets/app_tile.dart';
+import 'package:keyhole/src/widgets/common.dart';
+import 'package:keyhole/src/widgets/toggles.dart';
 
 class HomePage extends StatelessWidget {
   const HomePage({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          "RC Spy",
-          style: TextStyle(
-            fontSize: 18,
-            color: Colors.black,
-            fontWeight: FontWeight.bold,
-          ),
+    final AnalysisProvider provider = context.read<AnalysisProvider>();
+    final ({bool loading, String? error}) load = context.select(
+      (AnalysisProvider p) =>
+          (loading: p.isLoadingPackages, error: p.loadError),
+    );
+    final bool ready = !load.loading && load.error == null;
+
+    final Widget scroll = CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: <Widget>[
+        SliverAppBar.large(
+          title: const Text('Keyhole'),
+          actions: <Widget>[
+            if (ready) const _RescanButton(),
+            IconButton(
+              icon: const Icon(Icons.settings_rounded),
+              tooltip: 'Settings',
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const SettingsPage()),
+              ),
+            ),
+            const SizedBox(width: 4),
+          ],
         ),
-        actions: [
-          Selector<AnalysisProvider, bool>(
-            selector: (_, provider) => provider.isAnalyzing,
-            builder: (context, isAnalyzing, _) {
-              return IconButton(
-                icon: isAnalyzing
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                          year2023: false,
-                        ),
-                      )
-                    : const Icon(Icons.refresh),
-                tooltip: 'Re-analyze all apps',
-                onPressed: isAnalyzing
-                    ? null
-                    : () => _showReanalyzeDialog(context),
-              );
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.settings_outlined),
-            tooltip: 'Settings',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const SettingsPage()),
-              );
-            },
+        if (load.loading)
+          const SliverFillRemaining(
+            hasScrollBody: false,
+            child: _Message(
+              leading: ExpressiveLoader(size: 72),
+              title: 'Finding installed apps',
+            ),
+          )
+        else if (load.error != null)
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: _Message(
+              leading: ShapeBadge(
+                shape: MaterialShapes.cookie9Sided,
+                color: context.colors.errorContainer,
+                size: 96,
+                child: Icon(
+                  Icons.error_outline_rounded,
+                  size: 40,
+                  color: context.colors.onErrorContainer,
+                ),
+              ),
+              title: "Couldn't list installed apps",
+              body: load.error,
+              action: FilledButton.icon(
+                onPressed: provider.loadPackages,
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Try again'),
+              ),
+            ),
+          )
+        else ...<Widget>[
+          const SliverToBoxAdapter(child: _ScanProgress()),
+          const SliverPersistentHeader(pinned: true, delegate: _FilterHeader()),
+          const _AppList(),
+          SliverPadding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.paddingOf(context).bottom + 24,
+            ),
           ),
         ],
-      ),
-      body: _buildBody(context),
+      ],
+    );
+
+    return Scaffold(
+      body: ready
+          ? ExpressiveRefreshIndicator(
+              onRefresh: provider.refresh,
+              // The scheme's container tones sit too close together here,
+              // so use a pair that always contrasts.
+              color: context.colors.onPrimary,
+              backgroundColor: context.colors.primary,
+              edgeOffset: MediaQuery.paddingOf(context).top + kToolbarHeight,
+              child: scroll,
+            )
+          : scroll,
+    );
+  }
+}
+
+class _RescanButton extends StatelessWidget {
+  const _RescanButton();
+
+  @override
+  Widget build(BuildContext context) {
+    final bool scanning = context.select(
+      (AnalysisProvider p) => p.isAnalyzing,
+    );
+    return IconButton(
+      icon: const Icon(Icons.refresh_rounded),
+      tooltip: 'Scan all apps again',
+      onPressed: scanning ? null : () => _confirm(context),
     );
   }
 
-  void _showReanalyzeDialog(BuildContext context) {
-    showDialog(
+  Future<void> _confirm(BuildContext context) async {
+    final AnalysisProvider provider = context.read<AnalysisProvider>();
+    final bool? ok = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Re-analyze All Apps'),
+      builder: (BuildContext context) => AlertDialog(
+        title: const Text('Scan everything again?'),
         content: const Text(
-          'This will clear the cache and re-analyze all installed apps. '
-          'This may take a while.\n\n'
-          'Continue?',
+          'Saved results are thrown away and every installed app is scanned '
+          'from scratch.',
         ),
-        actions: [
+        actions: <Widget>[
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(context, false),
             child: const Text('Cancel'),
           ),
           FilledButton(
-            onPressed: () {
-              Navigator.pop(context);
-              context.read<AnalysisProvider>().reanalyzeAll();
-            },
-            child: const Text('Re-analyze'),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Scan again'),
           ),
         ],
       ),
     );
-  }
-
-  Widget _buildBody(BuildContext context) {
-    return Selector<AnalysisProvider, bool>(
-      selector: (_, provider) => provider.isLoadingPackages,
-      builder: (context, isLoading, _) {
-        if (isLoading) {
-          return const Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                CircularProgressIndicator(year2023: false),
-                SizedBox(height: 16),
-                Text('Loading installed apps...'),
-              ],
-            ),
-          );
-        }
-
-        return const _AppListWithHeader();
-      },
-    );
+    if (ok ?? false) provider.reanalyzeAll();
   }
 }
 
-class _AppListWithHeader extends StatelessWidget {
-  const _AppListWithHeader();
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        const _ProgressHeader(),
-        const SizedBox(height: 8),
-        const _FilterBar(),
-        const SizedBox(height: 8),
-        Expanded(
-          child: Selector<AnalysisProvider,
-              ({List<PackageInfo> packages, AppFilter filter})>(
-            selector: (_, provider) => (
-              packages: provider.filteredPackages,
-              filter: provider.currentFilter,
-            ),
-            builder: (context, data, _) {
-              if (data.packages.isEmpty) {
-                return Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.search_off,
-                        size: 48,
-                        color: Colors.grey[400],
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        'No apps match this filter',
-                        style: TextStyle(
-                          color: Colors.grey[600],
-                          fontSize: 16,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }
-
-              return ListView.builder(
-                itemCount: data.packages.length,
-                itemBuilder: (context, index) {
-                  final package = data.packages[index];
-                  return AppTile(
-                    key: ValueKey(package.id ?? package.name),
-                    package: package,
-                  );
-                },
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _FilterBar extends StatelessWidget {
-  const _FilterBar();
-
-  @override
-  Widget build(BuildContext context) {
-    return Selector<AnalysisProvider,
-        ({AppFilter filter, AnalysisProgress progress})>(
-      selector: (_, provider) => (
-        filter: provider.currentFilter,
-        progress: provider.progress,
-      ),
-      builder: (context, data, _) {
-        return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Row(
-            children: [
-              _FilterChip(
-                label: 'All',
-                count: data.progress.total,
-                icon: Icons.apps,
-                isSelected: data.filter == AppFilter.all,
-                onTap: () =>
-                    context.read<AnalysisProvider>().setFilter(AppFilter.all),
-              ),
-              const SizedBox(width: 8),
-              _FilterChip(
-                label: 'Vulnerable',
-                count: data.progress.vulnerable,
-                icon: Icons.warning_amber,
-                color: Colors.red,
-                isSelected: data.filter == AppFilter.vulnerable,
-                onTap: () => context
-                    .read<AnalysisProvider>()
-                    .setFilter(AppFilter.vulnerable),
-              ),
-              const SizedBox(width: 8),
-              _FilterChip(
-                label: 'Firebase',
-                count: data.progress.withFirebase,
-                icon: Icons.local_fire_department,
-                color: Colors.orange,
-                isSelected: data.filter == AppFilter.firebase,
-                onTap: () => context
-                    .read<AnalysisProvider>()
-                    .setFilter(AppFilter.firebase),
-              ),
-              const SizedBox(width: 8),
-              _FilterChip(
-                label: 'Secure',
-                count: data.progress.withFirebase - data.progress.vulnerable,
-                icon: Icons.lock,
-                color: Colors.green,
-                isSelected: data.filter == AppFilter.secure,
-                onTap: () =>
-                    context.read<AnalysisProvider>().setFilter(AppFilter.secure),
-              ),
-              const SizedBox(width: 8),
-              _FilterChip(
-                label: 'No Firebase',
-                count: data.progress.total - data.progress.withFirebase,
-                icon: Icons.check_circle_outline,
-                color: Colors.grey,
-                isSelected: data.filter == AppFilter.noFirebase,
-                onTap: () => context
-                    .read<AnalysisProvider>()
-                    .setFilter(AppFilter.noFirebase),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _FilterChip extends StatelessWidget {
-  const _FilterChip({
-    required this.label,
-    required this.count,
-    required this.icon,
-    required this.isSelected,
-    required this.onTap,
-    this.color,
+class _Message extends StatelessWidget {
+  const _Message({
+    required this.leading,
+    required this.title,
+    this.body,
+    this.action,
   });
 
-  final String label;
-  final int count;
-  final IconData icon;
-  final bool isSelected;
-  final VoidCallback onTap;
-  final Color? color;
+  final Widget leading;
+  final String title;
+  final String? body;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
-    final chipColor = color ?? Colors.blue;
-
-    return Material(
-      color: isSelected ? chipColor.withOpacity(0.15) : Colors.grey[100],
-      borderRadius: BorderRadius.circular(20),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: isSelected ? chipColor : Colors.grey[300]!,
-              width: isSelected ? 1.5 : 1,
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(32, 24, 32, 64),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            leading,
+            const SizedBox(height: 24),
+            Text(
+              title,
+              style: context.text.titleLarge,
+              textAlign: TextAlign.center,
             ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                icon,
-                size: 16,
-                color: isSelected ? chipColor : Colors.grey[600],
-              ),
-              const SizedBox(width: 6),
+            if (body != null) ...<Widget>[
+              const SizedBox(height: 8),
               Text(
-                label,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                  color: isSelected ? chipColor : Colors.grey[700],
+                body!,
+                maxLines: 4,
+                overflow: TextOverflow.ellipsis,
+                style: context.text.bodyMedium?.copyWith(
+                  color: context.colors.onSurfaceVariant,
                 ),
-              ),
-              const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: isSelected ? chipColor.withOpacity(0.2) : Colors.grey[200],
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  '$count',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: isSelected ? chipColor : Colors.grey[600],
-                  ),
-                ),
+                textAlign: TextAlign.center,
               ),
             ],
-          ),
+            if (action != null) ...<Widget>[
+              const SizedBox(height: 24),
+              action!,
+            ],
+          ],
         ),
       ),
     );
   }
 }
 
-class _ProgressHeader extends StatelessWidget {
-  const _ProgressHeader();
+/// A slim progress line, shown only while a scan is running.
+class _ScanProgress extends StatelessWidget {
+  const _ScanProgress();
 
   @override
   Widget build(BuildContext context) {
-    return Selector<
-      AnalysisProvider,
-      ({bool isAnalyzing, AnalysisProgress progress, int newApps})
-    >(
-      selector: (_, provider) => (
-        isAnalyzing: provider.isAnalyzing,
-        progress: provider.progress,
-        newApps: provider.newAppsCount,
-      ),
-      builder: (context, data, _) {
-        if (!data.isAnalyzing) {
-          return const SizedBox.shrink();
-        }
-
-        return Card(
-          elevation: 0,
-          margin: const EdgeInsets.symmetric(horizontal: 12),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              children: [
-                if (data.newApps > 0 && data.progress.cached > 0)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Text(
-                      'Analyzing ${data.newApps} new app${data.newApps > 1 ? 's' : ''} (${data.progress.cached} cached)',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Colors.blue[700],
-                      ),
+    final ScanSummary s = context.select((AnalysisProvider p) => p.summary);
+    final ColorScheme cs = context.colors;
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topCenter,
+      child: !s.isScanning
+          ? const SizedBox(width: double.infinity)
+          : Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: WavyLinearProgressIndicator(
+                      value: s.runProgress,
+                      color: cs.primary,
+                      trackColor: cs.surfaceContainerHighest,
                     ),
                   ),
+                  const SizedBox(width: 14),
+                  Text(
+                    '${s.runDone} / ${s.runTotal}',
+                    style: context.text.labelLarge?.copyWith(
+                      color: cs.onSurfaceVariant,
+                      fontWeight: FontWeight.w800,
+                      fontFeatures: const <FontFeature>[
+                        FontFeature.tabularFigures(),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+    );
+  }
+}
 
-                Row(
-                  children: [
-                    Expanded(
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: LinearProgressIndicator(
-                          value: data.progress.progress,
-                          minHeight: 6,
-                          backgroundColor: Colors.grey[300],
-                          year2023: false,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Text(
-                      '${data.progress.completed}/${data.progress.total}',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ],
+/// Search box and filter chips; stays put while the list scrolls under it.
+class _FilterHeader extends SliverPersistentHeaderDelegate {
+  const _FilterHeader();
+
+  static const double _height = 8 + 52 + 10 + 44 + 10;
+
+  @override
+  double get minExtent => _height;
+
+  @override
+  double get maxExtent => _height;
+
+  @override
+  bool shouldRebuild(_FilterHeader oldDelegate) => false;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlaps) {
+    return ColoredBox(
+      color: context.colors.surface,
+      child: const Column(
+        children: <Widget>[
+          SizedBox(height: 8),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16),
+            child: SizedBox(height: 52, child: _SearchField()),
+          ),
+          SizedBox(height: 10),
+          _FilterChips(),
+          SizedBox(height: 10),
+        ],
+      ),
+    );
+  }
+}
+
+class _SearchField extends StatefulWidget {
+  const _SearchField();
+
+  @override
+  State<_SearchField> createState() => _SearchFieldState();
+}
+
+class _SearchFieldState extends State<_SearchField> {
+  late final TextEditingController _controller = TextEditingController(
+    text: context.read<AnalysisProvider>().query,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme cs = context.colors;
+    final AnalysisProvider provider = context.read<AnalysisProvider>();
+    return TextField(
+      controller: _controller,
+      onChanged: provider.setQuery,
+      onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+      textInputAction: TextInputAction.search,
+      autocorrect: false,
+      decoration: InputDecoration(
+        hintText: 'Search apps or package names',
+        filled: true,
+        fillColor: cs.surfaceContainerHigh,
+        contentPadding: EdgeInsets.zero,
+        prefixIcon: const Icon(Icons.search_rounded),
+        suffixIcon: ListenableBuilder(
+          listenable: _controller,
+          builder: (BuildContext context, _) => _controller.text.isEmpty
+              ? const SizedBox.shrink()
+              : IconButton(
+                  icon: const Icon(Icons.close_rounded),
+                  tooltip: 'Clear search',
+                  onPressed: () {
+                    _controller.clear();
+                    provider.setQuery('');
+                  },
                 ),
-              ],
+        ),
+        border: const OutlineInputBorder(
+          borderRadius: BorderRadius.all(Radius.circular(26)),
+          borderSide: BorderSide.none,
+        ),
+      ),
+    );
+  }
+}
+
+class _FilterChips extends StatelessWidget {
+  const _FilterChips();
+
+  @override
+  Widget build(BuildContext context) {
+    final AppFilter filter = context.select(
+      (AnalysisProvider p) => p.currentFilter,
+    );
+    final Map<AppFilter, int> counts = context.select(
+      (AnalysisProvider p) => p.filterCounts,
+    );
+    return SpringChips<AppFilter>(
+      values: AppFilter.values,
+      labels: <String>[for (final AppFilter f in AppFilter.values) f.label],
+      counts: <int>[for (final AppFilter f in AppFilter.values) counts[f] ?? 0],
+      selected: filter,
+      onChanged: context.read<AnalysisProvider>().setFilter,
+    );
+  }
+}
+
+class _AppList extends StatelessWidget {
+  const _AppList();
+
+  @override
+  Widget build(BuildContext context) {
+    final List<PackageInfo> apps = context.select(
+      (AnalysisProvider p) => p.visiblePackages,
+    );
+
+    if (apps.isEmpty) {
+      final AnalysisProvider p = context.read<AnalysisProvider>();
+      return SliverFillRemaining(
+        hasScrollBody: false,
+        child: _Message(
+          leading: ShapeBadge(
+            shape: MaterialShapes.clover4Leaf,
+            color: context.colors.secondaryContainer,
+            size: 88,
+            child: Icon(
+              Icons.search_off_rounded,
+              size: 36,
+              color: context.colors.onSecondaryContainer,
             ),
           ),
-        );
-      },
+          title: p.packages.isEmpty ? 'No apps found' : 'Nothing matches',
+          body: p.packages.isEmpty
+              ? 'No user-installed apps on this device.'
+              : 'Try another filter or search.',
+        ),
+      );
+    }
+
+    return SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      sliver: SliverList.builder(
+        itemCount: apps.length,
+        itemBuilder: (BuildContext context, int i) => AppTile(
+          key: ValueKey<String>(apps[i].key),
+          package: apps[i],
+          index: i,
+          count: apps.length,
+        ),
+      ),
     );
   }
 }

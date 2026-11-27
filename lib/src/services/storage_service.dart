@@ -1,157 +1,177 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
-import 'package:rcspy/src/services/apk_analyzer.dart';
-import 'package:rcspy/src/services/remote_config_service.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:keyhole/src/services/credentials.dart';
+import 'package:keyhole/src/services/finding.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// One app's saved scan: the credentials found in its APK and the findings
+/// from probing them.
 class CachedAppData {
-  final String packageId;
-  final bool hasFirebase;
-  final List<String> googleAppIds;
-  final List<String> googleApiKeys;
-  final bool? rcAccessible;
-  final Map<String, dynamic>? rcConfigValues;
-  final String? error;
-  final DateTime analyzedAt;
-
-  CachedAppData({
+  const CachedAppData({
     required this.packageId,
-    required this.hasFirebase,
-    this.googleAppIds = const [],
-    this.googleApiKeys = const [],
-    this.rcAccessible,
-    this.rcConfigValues,
-    this.error,
+    required this.credentials,
+    required this.findings,
     required this.analyzedAt,
+    this.signature,
   });
 
-  Map<String, dynamic> toJson() => {
-        'packageId': packageId,
-        'hasFirebase': hasFirebase,
-        'googleAppIds': googleAppIds,
-        'googleApiKeys': googleApiKeys,
-        'rcAccessible': rcAccessible,
-        'rcConfigValues': rcConfigValues,
-        'error': error,
-        'analyzedAt': analyzedAt.toIso8601String(),
-      };
+  final String packageId;
+  final AppCredentials credentials;
+  final List<Finding> findings;
+  final DateTime analyzedAt;
+
+  /// Identifies the APK that was scanned (version + size), so an updated app
+  /// is scanned again. Null for entries saved before this was tracked.
+  final String? signature;
+
+  CachedAppData withSignature(String value) => CachedAppData(
+    packageId: packageId,
+    credentials: credentials,
+    findings: findings,
+    analyzedAt: analyzedAt,
+    signature: value,
+  );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'packageId': packageId,
+    'credentials': credentials.toJson(),
+    'findings': <Map<String, dynamic>>[
+      for (final Finding f in findings) f.toJson(),
+    ],
+    'analyzedAt': analyzedAt.toIso8601String(),
+    'signature': signature,
+  };
 
   factory CachedAppData.fromJson(Map<String, dynamic> json) {
     return CachedAppData(
       packageId: json['packageId'] as String,
-      hasFirebase: json['hasFirebase'] as bool? ?? false,
-      googleAppIds: List<String>.from(json['googleAppIds'] ?? []),
-      googleApiKeys: List<String>.from(json['googleApiKeys'] ?? []),
-      rcAccessible: json['rcAccessible'] as bool?,
-      rcConfigValues: json['rcConfigValues'] != null
-          ? Map<String, dynamic>.from(json['rcConfigValues'])
-          : null,
-      error: json['error'] as String?,
-      analyzedAt: DateTime.parse(json['analyzedAt'] as String),
+      credentials: AppCredentials.fromJson(
+        Map<String, dynamic>.from(json['credentials'] as Map),
+      ),
+      findings: <Finding>[
+        for (final Object? f
+            in (json['findings'] as List<dynamic>? ?? const <dynamic>[]))
+          if (Finding.fromJson(Map<String, dynamic>.from(f as Map))
+              case final Finding finding)
+            finding,
+      ],
+      analyzedAt:
+          DateTime.tryParse(json['analyzedAt'] as String? ?? '') ??
+          DateTime.fromMillisecondsSinceEpoch(0),
+      signature: json['signature'] as String?,
     );
-  }
-
-  FirebaseAnalysisResult toApkResult() {
-    if (error != null) {
-      return FirebaseAnalysisResult.error(error!);
-    }
-    return FirebaseAnalysisResult(
-      hasFirebase: hasFirebase,
-      googleAppIds: googleAppIds,
-      googleApiKeys: googleApiKeys,
-    );
-  }
-
-  RemoteConfigResult? toRcResult() {
-    if (rcAccessible == null) return null;
-    if (rcAccessible!) {
-      return RemoteConfigResult.accessible(rcConfigValues ?? {});
-    }
-    return RemoteConfigResult.secure();
   }
 }
 
+/// Scan results, kept in memory and mirrored to one JSON file.
+///
+/// Writes are debounced: a scan of a few hundred apps produces a handful of
+/// disk writes instead of re-encoding the whole cache once per app.
 class StorageService {
-  static const String _cacheKey = 'analysis_cache';
-  static const String _analyzedPackagesKey = 'analyzed_packages';
+  static const String _fileName = 'scan_cache.json';
+  static const Duration _writeDelay = Duration(seconds: 2);
 
-  static SharedPreferences? _prefs;
+  // Where results lived in earlier versions.
+  static const String _legacyPrefsKey = 'analysis_cache';
+  static const String _legacyFile = 'analysis_cache.json';
+
+  static final Map<String, CachedAppData> _cache = <String, CachedAppData>{};
+  static File? _file;
+  static Timer? _writeTimer;
+  static Future<void> _writing = Future<void>.value();
+  static bool _ready = false;
 
   static Future<void> init() async {
-    _prefs = await SharedPreferences.getInstance();
-  }
+    if (_ready) return;
+    final Directory dir = await getApplicationSupportDirectory();
+    _file = File('${dir.path}/$_fileName');
 
-  static Map<String, CachedAppData> loadCache() {
-    final prefs = _prefs;
-    if (prefs == null) return {};
-
-    final jsonString = prefs.getString(_cacheKey);
-    if (jsonString == null) return {};
-
-    try {
-      final Map<String, dynamic> jsonMap = jsonDecode(jsonString);
-      final cache = <String, CachedAppData>{};
-
-      for (final entry in jsonMap.entries) {
-        cache[entry.key] = CachedAppData.fromJson(
-          Map<String, dynamic>.from(entry.value),
-        );
-      }
-
-      return cache;
-    } catch (e) {
-      return {};
+    if (await _file!.exists()) {
+      try {
+        _decodeInto(await _file!.readAsString());
+      } catch (_) {}
+    } else {
+      // Clean up pre-generalization caches; their shape no longer loads.
+      try {
+        final File old = File('${dir.path}/$_legacyFile');
+        if (await old.exists()) await old.delete();
+        final SharedPreferences prefs = await SharedPreferences.getInstance();
+        await prefs.remove(_legacyPrefsKey);
+        await prefs.remove('analyzed_packages');
+      } catch (_) {}
     }
+    _ready = true;
   }
 
-  static Future<void> saveAppData(CachedAppData data) async {
-    final prefs = _prefs;
-    if (prefs == null) return;
-
-    final cache = loadCache();
-    cache[data.packageId] = data;
-
-    final jsonMap = cache.map((key, value) => MapEntry(key, value.toJson()));
-    await prefs.setString(_cacheKey, jsonEncode(jsonMap));
-
-    final analyzedPackages = getAnalyzedPackageIds();
-    analyzedPackages.add(data.packageId);
-    await prefs.setStringList(_analyzedPackagesKey, analyzedPackages.toList());
+  static void _decodeInto(String source) {
+    try {
+      final Object? decoded = jsonDecode(source);
+      if (decoded is! Map) return;
+      for (final MapEntry<dynamic, dynamic> entry in decoded.entries) {
+        try {
+          _cache['${entry.key}'] = CachedAppData.fromJson(
+            Map<String, dynamic>.from(entry.value as Map),
+          );
+        } catch (_) {
+          // Skip a damaged entry rather than dropping the whole cache.
+        }
+      }
+    } catch (_) {}
   }
 
-  static Set<String> getAnalyzedPackageIds() {
-    final prefs = _prefs;
-    if (prefs == null) return {};
+  static Map<String, CachedAppData> get cache => _cache;
 
-    final list = prefs.getStringList(_analyzedPackagesKey);
-    return list?.toSet() ?? {};
+  static CachedAppData? getAppData(String packageId) => _cache[packageId];
+
+  static void saveAppData(CachedAppData data) {
+    _cache[data.packageId] = data;
+    _scheduleWrite();
   }
 
-  static Future<void> removeAppData(String packageId) async {
-    final prefs = _prefs;
-    if (prefs == null) return;
-
-    final cache = loadCache();
-    cache.remove(packageId);
-
-    final jsonMap = cache.map((key, value) => MapEntry(key, value.toJson()));
-    await prefs.setString(_cacheKey, jsonEncode(jsonMap));
-
-    final analyzedPackages = getAnalyzedPackageIds();
-    analyzedPackages.remove(packageId);
-    await prefs.setStringList(_analyzedPackagesKey, analyzedPackages.toList());
+  static void removeAppData(String packageId) {
+    if (_cache.remove(packageId) != null) _scheduleWrite();
   }
 
-  static Future<void> clearCache() async {
-    final prefs = _prefs;
-    if (prefs == null) return;
-
-    await prefs.remove(_cacheKey);
-    await prefs.remove(_analyzedPackagesKey);
+  /// Drops entries for apps that are no longer installed.
+  static void retainOnly(Set<String> packageIds) {
+    final int before = _cache.length;
+    _cache.removeWhere((String id, _) => !packageIds.contains(id));
+    if (_cache.length != before) _scheduleWrite();
   }
 
-  static CachedAppData? getAppData(String packageId) {
-    final cache = loadCache();
-    return cache[packageId];
+  static Future<void> clearCache() {
+    _cache.clear();
+    return flush();
+  }
+
+  static void _scheduleWrite() {
+    _writeTimer ??= Timer(_writeDelay, flush);
+  }
+
+  /// Writes pending changes now.
+  static Future<void> flush() {
+    _writeTimer?.cancel();
+    _writeTimer = null;
+    final File? file = _file;
+    if (file == null) return Future<void>.value();
+
+    final String json = jsonEncode(
+      _cache.map(
+        (String id, CachedAppData data) =>
+            MapEntry<String, dynamic>(id, data.toJson()),
+      ),
+    );
+    // Chain writes so two flushes never interleave, and go through a temp
+    // file so a kill mid-write cannot leave half a cache behind.
+    return _writing = _writing.then((_) async {
+      try {
+        final File tmp = File('${file.path}.tmp');
+        await tmp.writeAsString(json, flush: true);
+        await tmp.rename(file.path);
+      } catch (_) {}
+    });
   }
 }

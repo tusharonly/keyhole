@@ -1,4 +1,4 @@
-name: rcspy
+name: keyhole
 description: "An app to check if a apps firebase remote config is publicly accessible"
 
 publish_to: 'none'
@@ -11,6 +11,17 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  # Material 3 Expressive building blocks, vendored (MIT) — see packages/*/README.md.
+  material_shapes:
+    path: packages/material_shapes
+  expressive_loading_indicator:
+    path: packages/expressive_loading_indicator
+  material_wavy_progress_indicator:
+    path: packages/material_wavy_progress_indicator
+  expressive_refresh_indicator:
+    path: packages/expressive_refresh_indicator
+  google_fonts: ^8.0.0
+  motor: ^1.1.0
   device_packages:
     git:
       url: https://github.com/tusharonly/device-packages.git

@@ -4,7 +4,7 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     
     <application
-        android:label="RC Spy"
+        android:label="Keyhole"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
@@ -26,7 +26,6 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-=
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
