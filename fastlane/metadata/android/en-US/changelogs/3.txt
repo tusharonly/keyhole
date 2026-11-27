@@ -1,0 +1,1 @@
+Fonts are now bundled with the app instead of downloaded from Google at runtime.

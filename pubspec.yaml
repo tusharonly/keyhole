@@ -3,7 +3,7 @@ description: "An app to check if a apps firebase remote config is publicly acces
 
 publish_to: 'none'
 
-version: 2.0.0+2
+version: 2.0.1+3
 
 environment:
   sdk: ^3.10.7
