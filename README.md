@@ -1,76 +1,116 @@
-# Keyhole
+<div align="center">
+  <img src="docs/icon.png" width="128" height="128" alt="Keyhole icon">
+  <h1>Keyhole</h1>
+  <h3>See what your apps leave open.</h3>
+  <p>An Android app that scans the apps on your phone for backend data that is sitting open to the public.<br>Firebase and Supabase, checked in a tap.</p>
 
-<p>
-  <a href="https://github.com/tusharonly/keyhole/releases/latest">
-    <img alt="release" src="https://img.shields.io/github/v/release/tusharonly/keyhole" />
-  </a>
-  <a href="https://www.gnu.org/licenses/gpl-3.0">
-    <img alt="license" src="https://img.shields.io/badge/License-GPLv3-blue.svg" />
-  </a>
-  <img alt="downloads" src="https://img.shields.io/github/downloads/tusharonly/keyhole/total" />
-  <img alt="stars" src="https://img.shields.io/github/stars/tusharonly/keyhole" />
-</p>
+  ![Platform](https://img.shields.io/badge/Android-7%2B-3DDC84?style=flat-square&logo=android&logoColor=white)
+  ![Flutter](https://img.shields.io/badge/Flutter-02569B?style=flat-square&logo=flutter&logoColor=white)
+  [![License](https://img.shields.io/badge/license-GPLv3-2E5BFF?style=flat-square)](LICENSE)
+  [![Downloads](https://img.shields.io/github/downloads/tusharonly/keyhole/total?style=flat-square&label=downloads&color=2E5BFF)](https://github.com/tusharonly/keyhole/releases)
 
-Keyhole checks the apps on your phone for backend data that is sitting out in the open. A lot of apps talk to Firebase or Supabase using keys that are baked into the APK. Those keys are supposed to be public, so the thing that actually keeps the data safe is the security rules on the server. When nobody sets those rules properly, anyone who pulls the keys out of the app can read the data straight from the backend. Keyhole finds the keys, sends one harmless read request per service, and tells you what came back.
+  <p><a href="#what-it-checks">What it checks</a> · <a href="#install"><b>Install</b></a> · <a href="#how-it-works">How it works</a> · <a href="#reading-the-results">Results</a> · <a href="#please-use-it-responsibly">Responsible use</a> · <a href="#contributing">Contributing</a></p>
 
-It is an Android app built with Flutter.
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png">
+    <img src="docs/images/home-light.png" width="300" alt="The Keyhole home screen, listing installed apps with a scan verdict on each">
+  </picture>
+</div>
 
-<p align="center">
-<a href="https://github.com/tusharonly/keyhole/releases/latest" target="_blank">
-    <img alt="Get it on GitHub" height="70" src="public/get-it-on-github.png" /></a>
-</p>
+## The idea
 
-## The problem it looks for
+A lot of apps talk to Firebase or Supabase using keys that are baked into the APK. Those keys are meant to be public, because the app needs them to run. The thing that actually keeps the data safe is the security rules on the server. When nobody sets those rules properly, and the quickstart "test mode" rules let everyone in, anyone who pulls the keys out of the app can read the data straight from the backend.
 
-Take an app that uses Firebase. Its API key and project details ride along inside the APK, because the app needs them to do anything. If the developer locked down their Firestore rules, a stranger with those keys gets nowhere. If they left the rules open, which happens a lot because the quickstart "test mode" rules allow everything, that same stranger can list and read the whole database. The key was never the secret. The rules were.
-
-Keyhole does the tedious part of noticing this across every app you have installed, instead of you checking them one at a time by hand.
+Keyhole does the tedious part of noticing this across every app you have installed, instead of you checking them one by one.
 
 ## What it checks
 
-Firebase:
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Firebase</h3>
+      <ul>
+        <li><b>Remote Config</b>, values anyone can fetch</li>
+        <li><b>Cloud Firestore</b>, collections you can read without signing in</li>
+        <li><b>Realtime Database</b>, open reads on the <code>.json</code> endpoint</li>
+        <li><b>Cloud Storage</b>, buckets you can list files from</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <h3>Supabase</h3>
+      <ul>
+        <li>Tables left readable because Row Level Security is off</li>
+        <li>A <code>service_role</code> or <code>sb_secret</code> key shipped inside the app, which is game over on its own, since that kind of key ignores every rule</li>
+      </ul>
+    </td>
+  </tr>
+</table>
 
-- **Remote Config**, config values that anyone can fetch
-- **Cloud Firestore**, collections you can read without signing in
-- **Realtime Database**, open reads on the `.json` endpoint
-- **Cloud Storage**, buckets you can list files from
-
-Supabase:
-
-- Tables left readable because Row Level Security is switched off
-- A `service_role` or `sb_secret` key shipped inside the app, which is game over on its own, since that kind of key ignores every rule
-
-Each check only reads. It grabs a single record, a short list of names, or the top level keys, which is enough to show the door is open. It never writes anything and never downloads a whole dataset. The point is to spot the problem, not to make it worse.
-
-## What it does
-
-- Pulls keys straight out of each APK, quickly, on background threads, so a phone packed with apps still gets through in a reasonable time
-- Shows every app with a plain verdict: exposed, secure, or could not check
-- Lets you open an exposed result and read the real values as a list, a table, or raw JSON, and copy anything you need
-- Filters for exposed, secure, Firebase, Supabase, or clean
-- Links every finding to the official docs on how to close it
-- Remembers results between launches and only re-scans apps that actually changed
-- Material 3 styling with light, dark, and system themes
+Every check only reads. It grabs a single record, a short list of names, or the top level keys, which is enough to show the door is open. It never writes anything and never downloads a whole dataset. The point is to spot the problem, not to make it worse.
 
 ## How it works
 
-1. It lists the apps you installed, skipping the system ones
-2. It reads each APK and scans the bytes for anything that looks like a backend key or URL
-3. For whatever it finds, it sends one read only request to that service
-4. It reads the reply, open, refused, or no clear answer, and rolls that up into a single verdict for the app
+<table>
+  <tr>
+    <td width="33%" valign="top"><h3>1. Read the keys</h3>It opens each installed APK and scans the bytes for anything that looks like a backend key or URL. This runs on background threads, so a phone full of apps still gets through quickly.</td>
+    <td width="33%" valign="top"><h3>2. Ask the backend</h3>For whatever it finds, it sends one read only request to that service, just enough to see whether an unauthenticated stranger gets in.</td>
+    <td width="33%" valign="top"><h3>3. Show the verdict</h3>It reads the reply, open, refused, or no clear answer, and sums it up into a single verdict for the app, with the exposed data ready to view.</td>
+  </tr>
+</table>
 
-## Running it yourself
+## Why Keyhole
 
-You will need Flutter set up. Then:
+<table>
+  <tr>
+    <td width="55%" valign="top">
+      <h3>It reads, and nothing more</h3>
+      <p>Every probe is read only and shallow by design. It confirms a service is open without touching, changing, or hoarding the data behind it.</p>
+      <h3>It shows you the real thing</h3>
+      <p>When something is exposed, you can open it and read the actual values as a list, a table, or raw JSON, and copy anything you need for a report.</p>
+      <h3>It points at the fix</h3>
+      <p>Every finding links straight to the vendor's docs on how to close that specific hole.</p>
+      <h3>It stays out of the way</h3>
+      <p>Results are saved between launches, only changed apps get scanned again, and a check that could not reach the network is retried later instead of being called safe.</p>
+    </td>
+    <td width="45%" align="center" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-dark.png">
+        <img src="docs/images/settings-light.png" width="260" alt="The Keyhole settings screen with theme and accent colour options">
+      </picture>
+    </td>
+  </tr>
+</table>
+
+## Install
+
+Download the latest APK from the [releases page](https://github.com/tusharonly/keyhole/releases/latest) and open it on your phone. Android will warn you about installing from outside the Play Store, which is normal for a sideloaded app.
+
+<details>
+<summary><b>Build it from source instead</b></summary>
+
+<br>
+
+You need [Flutter](https://flutter.dev) set up and a device or emulator connected.
 
 ```bash
-git clone https://github.com/tusharonly/keyhole
+git clone https://github.com/tusharonly/keyhole.git
 cd keyhole
 flutter pub get
-flutter run
+flutter run          # run it on the connected device
+flutter build apk    # or produce an installable APK
 ```
 
-If you just want to install it, grab the APK from the [releases page](https://github.com/tusharonly/keyhole/releases/latest).
+</details>
+
+## Reading the results
+
+| Label | What it means |
+|---|---|
+| **Exposed** | Anyone with the app's public keys can read this service |
+| **Secure** | The service refused the unauthenticated request |
+| **Could not check** | The request never got a clear answer, usually offline or rate limited, so it is retried later |
+| **Incomplete** | A backend was found, but not everything needed to test it was |
+| **No backend** | No Firebase or Supabase credentials were found in the app |
 
 ## Please use it responsibly
 
@@ -78,12 +118,12 @@ This is for checking your own apps, doing security research, and giving develope
 
 If you find an exposed app that is not yours, tell the people who built it and point them at the fix. Look at only as much as you need to be sure it is real, and do not hold on to the data. Poking at services you have no permission to touch can be against the law where you live, so do not do that.
 
-## Built with
+## Contributing
 
-Flutter and Dart, Provider for state, isolates for the heavy APK reading, and a handful of Material 3 Expressive widgets vendored into `packages/`.
+Issues and pull requests are welcome. This is a small side project, so replies might take a while. If you add a check for another backend, keep the probes read only and shallow like the rest.
 
 ## License
 
-GPLv3. See the [LICENSE](LICENSE) file.
+[GPLv3](LICENSE) © 2026 Tushar Ghige.
 
 <p align="center">Built by <a href="https://x.com/tusharghige">Tushar</a></p>
